@@ -1,0 +1,6 @@
+{
+  "name": "AWAIS WORLD",
+  "description": "AWAIS WORLD Multiplayer Gaming Hub featuring real-time rooms, Snake Arena, and the custom AWAIS WORLD Property Trading Board Game.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
