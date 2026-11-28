@@ -213,6 +213,11 @@ export function createApp(runtime: PlatformRuntime) {
         ok: true,
         storeMode: runtime.store.mode,
         dbMode: runtime.configStore.isPostgresBacked() ? 'postgres' : 'local-file',
+        dbProvider: runtime.configStore.isPostgresBacked()
+          ? runtime.configStore.isNeonDatabase()
+            ? 'neon-postgres'
+            : 'postgres'
+          : 'local-file',
       });
     })
   );

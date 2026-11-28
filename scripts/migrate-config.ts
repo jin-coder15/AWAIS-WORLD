@@ -8,13 +8,14 @@ async function main() {
   const overwrite = args.includes('--overwrite');
   const backup = !args.includes('--no-backup');
 
-  if (!process.env.DATABASE_URL?.trim()) {
-    console.error('Error: DATABASE_URL environment variable is required to run migration.');
+  const migrationDbUrl = process.env.DATABASE_URL_UNPOOLED?.trim() || process.env.DATABASE_URL?.trim();
+  if (!migrationDbUrl) {
+    console.error('Error: DATABASE_URL (or DATABASE_URL_UNPOOLED) is required to migrate into Neon PostgreSQL.');
     process.exit(1);
   }
 
   const store = new ConfigStore({
-    databaseUrl: process.env.DATABASE_URL,
+    databaseUrl: migrationDbUrl,
     allowLocalFileFallback: false,
   });
 

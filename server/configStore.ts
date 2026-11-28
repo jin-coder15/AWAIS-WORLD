@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { attachDatabasePool } from '@vercel/functions';
 import { Pool } from 'pg';
 import { GameId } from '../src/shared/types';
 import { isStrictProductionRuntime, sanitizeErrorMessage, validatePostgresUrl } from './env';
@@ -111,6 +112,16 @@ export class ConfigStore {
     return Boolean(this.databaseUrl);
   }
 
+  isNeonDatabase(): boolean {
+    if (!this.databaseUrl) return false;
+    try {
+      const host = new URL(this.databaseUrl).hostname.toLowerCase();
+      return host.endsWith('.neon.tech') || host.includes('-pooler.');
+    } catch {
+      return false;
+    }
+  }
+
   private getPool(): Pool {
     if (!this.databaseUrl) {
       throw new Error('DATABASE_URL is not configured.');
@@ -119,12 +130,13 @@ export class ConfigStore {
       this.pool = new Pool({
         connectionString: this.databaseUrl,
         max: 4,
-        idleTimeoutMillis: 10_000,
+        idleTimeoutMillis: 5_000,
         connectionTimeoutMillis: 8_000,
         ssl: shouldUseSsl(this.databaseUrl) ? { rejectUnauthorized: false } : undefined,
       });
+      attachDatabasePool(this.pool);
       this.pool.on('error', (err) => {
-        console.error('[Postgres pool error]', sanitizeErrorMessage(err?.message || String(err)));
+        console.error('[Neon Postgres pool error]', sanitizeErrorMessage(err?.message || String(err)));
       });
     }
     return this.pool;
@@ -718,31 +730,12 @@ export class ConfigStore {
     const parsed = JSON.parse(raw) as Partial<PersistentPlatformConfig>;
     await this.ensureReady();
     const pool = this.getPool();
+    const client = await pool.connect();
 
     const mergedAvail = {
       ...DEFAULT_GAME_AVAILABILITY,
       ...(parsed.gameAvailability || {}),
     };
-
-    await pool.query(
-      `UPDATE platform_settings
-       SET global_player_limit = $1,
-           maintenance_mode = $2,
-           allow_private_rooms = $3,
-           announcement_banner = $4,
-           admin_can_change_password = $5,
-           game_availability = $6::jsonb,
-           updated_at = NOW()
-       WHERE id = 1`,
-      [
-        Number(parsed.globalPlayerLimit ?? 12),
-        Boolean(parsed.maintenanceMode ?? false),
-        Boolean(parsed.allowPrivateRooms ?? true),
-        String(parsed.announcementBanner ?? '').slice(0, 200),
-        Boolean(parsed.adminCanChangePassword ?? false),
-        JSON.stringify(mergedAvail),
-      ]
-    );
 
     let importedOwner = false;
     let importedAdmin = false;
@@ -759,24 +752,54 @@ export class ConfigStore {
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (role) DO NOTHING`;
 
-    if (parsed.ownerAccount?.username && parsed.ownerAccount.passwordHash && parsed.ownerAccount.salt) {
-      const r = await pool.query(upsertSql, [
-        'owner',
-        parsed.ownerAccount.username,
-        parsed.ownerAccount.passwordHash,
-        parsed.ownerAccount.salt,
-      ]);
-      importedOwner = (r.rowCount || 0) > 0;
-    }
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE platform_settings
+         SET global_player_limit = $1,
+             maintenance_mode = $2,
+             allow_private_rooms = $3,
+             announcement_banner = $4,
+             admin_can_change_password = $5,
+             game_availability = $6::jsonb,
+             updated_at = NOW()
+         WHERE id = 1`,
+        [
+          Number(parsed.globalPlayerLimit ?? 12),
+          Boolean(parsed.maintenanceMode ?? false),
+          Boolean(parsed.allowPrivateRooms ?? true),
+          String(parsed.announcementBanner ?? '').slice(0, 200),
+          Boolean(parsed.adminCanChangePassword ?? false),
+          JSON.stringify(mergedAvail),
+        ]
+      );
 
-    if (parsed.adminAccount?.username && parsed.adminAccount.passwordHash && parsed.adminAccount.salt) {
-      const r = await pool.query(upsertSql, [
-        'admin',
-        parsed.adminAccount.username,
-        parsed.adminAccount.passwordHash,
-        parsed.adminAccount.salt,
-      ]);
-      importedAdmin = (r.rowCount || 0) > 0;
+      if (parsed.ownerAccount?.username && parsed.ownerAccount.passwordHash && parsed.ownerAccount.salt) {
+        const r = await client.query(upsertSql, [
+          'owner',
+          parsed.ownerAccount.username,
+          parsed.ownerAccount.passwordHash,
+          parsed.ownerAccount.salt,
+        ]);
+        importedOwner = (r.rowCount || 0) > 0;
+      }
+
+      if (parsed.adminAccount?.username && parsed.adminAccount.passwordHash && parsed.adminAccount.salt) {
+        const r = await client.query(upsertSql, [
+          'admin',
+          parsed.adminAccount.username,
+          parsed.adminAccount.passwordHash,
+          parsed.adminAccount.salt,
+        ]);
+        importedAdmin = (r.rowCount || 0) > 0;
+      }
+
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
     }
 
     this.invalidateCache();

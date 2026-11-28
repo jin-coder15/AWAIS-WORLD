@@ -898,4 +898,36 @@ describe('AWAIS WORLD Distributed Multi-Instance Integration Suite', () => {
       apiJson(instanceB.baseUrl, '/api/auth/logout', { method: 'POST', token: p2.data.token }),
     ]);
   });
+
+  it('11. Configures Neon PostgreSQL pooled endpoints safely and verifies live connection when DATABASE_URL is provided', async () => {
+    const neonCfg = new ConfigStore({
+      databaseUrl:
+        'postgresql://neondb_owner:secret@ep-rough-frog-123456-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require',
+      allowLocalFileFallback: false,
+    });
+    assert.equal(neonCfg.isPostgresBacked(), true);
+    assert.equal(neonCfg.isNeonDatabase(), true);
+    await neonCfg.close();
+
+    assert.throws(
+      () =>
+        new ConfigStore({
+          databaseUrl: 'https://invalid-not-postgres.neon.tech',
+          allowLocalFileFallback: false,
+        }),
+      /postgres:\/\//i
+    );
+
+    if (process.env.DATABASE_URL?.trim()) {
+      const liveCfg = new ConfigStore({ allowLocalFileFallback: false });
+      try {
+        await liveCfg.ensureReady();
+        await liveCfg.ping();
+        const pub = await liveCfg.getPublicSettings(true);
+        assert.ok(pub.globalPlayerLimit >= 2);
+      } finally {
+        await liveCfg.close();
+      }
+    }
+  });
 });
