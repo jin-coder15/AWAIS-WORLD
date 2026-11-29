@@ -645,12 +645,18 @@ describe('AWAIS WORLD Distributed Multi-Instance Integration Suite', () => {
     );
     assert.equal(cfgBroadcast.payload.announcementBanner, 'Vercel Serverless Live!');
 
-    // Bankruptcy on Instance A triggers victory announcement on Instance B
-    ws1.send({ type: 'game:action', payload: { type: 'declare_bankruptcy' } });
-    const monoWin = await ws2.waitFor(
+    // Bankruptcy on active player triggers victory announcement across instances
+    const afterTickSnap = JSON.parse(sharedBus.rooms.get(boardId)!.engineSnapshot!);
+    const activeTurnSid = afterTickSnap.turnOrder[afterTickSnap.currentTurnIndex];
+    const bankruptWs = activeTurnSid === p1.data.session.sessionId ? ws1 : ws2;
+    const expectedWinner = activeTurnSid === p1.data.session.sessionId ? 'TycoonTwo' : 'TycoonOne';
+    const listenerWs = activeTurnSid === p1.data.session.sessionId ? ws2 : ws1;
+
+    bankruptWs.send({ type: 'game:action', payload: { type: 'declare_bankruptcy' } });
+    const monoWin = await listenerWs.waitFor(
       (m) => m.type === 'platform:victory' && m.payload.gameId === 'awais-world'
     );
-    assert.equal(monoWin.payload.winnerUsername, 'TycoonTwo');
+    assert.equal(monoWin.payload.winnerUsername, expectedWinner);
 
     await Promise.all([ws1.close(), ws2.close()]);
     await Promise.all([
