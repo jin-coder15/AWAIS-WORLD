@@ -86,6 +86,8 @@ interface PlatformContextValue {
   currentPath: EntrancePath;
   navigateTo: (path: EntrancePath) => void;
   platformStatus: PlatformPublicStatus | null;
+  statusLoaded: boolean;
+  statusError: string | null;
   activePlayers: PublicPlayerSession[];
   rooms: RoomSummary[];
   currentRoom: RoomSummary | null;
@@ -158,6 +160,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
 
   const [platformStatus, setPlatformStatus] = useState<PlatformPublicStatus | null>(null);
+  const [statusLoaded, setStatusLoaded] = useState<boolean>(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [activePlayers, setActivePlayers] = useState<PublicPlayerSession[]>([]);
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [currentRoom, setCurrentRoom] = useState<RoomSummary | null>(null);
@@ -308,12 +312,21 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const refreshStatus = useCallback(async () => {
     try {
       const res = await fetch('/api/platform/status', { credentials: 'include' });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         setPlatformStatus(data);
+        setStatusError(null);
+      } else {
+        setStatusError(
+          typeof data?.error === 'string' && data.error
+            ? data.error
+            : `Unable to verify server status (${res.status}).`
+        );
       }
     } catch {
-      // ignore transient network errors
+      setStatusError('Unable to reach AWAIS WORLD server.');
+    } finally {
+      setStatusLoaded(true);
     }
   }, []);
 
@@ -1133,6 +1146,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         currentPath,
         navigateTo,
         platformStatus,
+        statusLoaded,
+        statusError,
         activePlayers,
         rooms,
         currentRoom,

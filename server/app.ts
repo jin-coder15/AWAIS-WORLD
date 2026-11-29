@@ -297,6 +297,7 @@ export function createApp(runtime: PlatformRuntime) {
         maxNormalPlayers,
         ownerConfigured: pub.ownerConfigured,
         adminConfigured: pub.adminConfigured,
+        ownerEnvManaged: pub.ownerEnvManaged,
         maintenanceMode: pub.maintenanceMode,
         allowPrivateRooms: pub.allowPrivateRooms,
         announcementBanner: pub.announcementBanner,

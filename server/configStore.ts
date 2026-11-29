@@ -32,6 +32,7 @@ export interface PublicPlatformSettings {
   gameAvailability: Record<GameId, boolean>;
   ownerConfigured: boolean;
   adminConfigured: boolean;
+  ownerEnvManaged: boolean;
   ownerUsernameHint: boolean;
   adminUsername: string | null;
 }
@@ -301,12 +302,23 @@ export class ConfigStore {
     return cfg;
   }
 
+  private hasUsableEnvValue(raw: string | undefined): boolean {
+    const trimmed = raw?.trim();
+    return Boolean(trimmed && trimmed !== '""' && trimmed !== "''");
+  }
+
   isOwnerEnvConfigured(): boolean {
-    return Boolean(process.env.OWNER_USERNAME?.trim() && process.env.OWNER_PASSWORD?.trim());
+    return (
+      this.hasUsableEnvValue(process.env.OWNER_USERNAME) &&
+      this.hasUsableEnvValue(process.env.OWNER_PASSWORD)
+    );
   }
 
   isAdminEnvConfigured(): boolean {
-    return Boolean(process.env.ADMIN_USERNAME?.trim() && process.env.ADMIN_PASSWORD?.trim());
+    return (
+      this.hasUsableEnvValue(process.env.ADMIN_USERNAME) &&
+      this.hasUsableEnvValue(process.env.ADMIN_PASSWORD)
+    );
   }
 
   async getGlobalLimit(): Promise<number> {
@@ -337,9 +349,10 @@ export class ConfigStore {
   }
 
   formatPublicSettings(cfg: PersistentPlatformConfig): PublicPlatformSettings {
-    const ownerConfigured = this.isOwnerEnvConfigured() || Boolean(cfg.ownerAccount);
+    const ownerEnvManaged = this.isOwnerEnvConfigured();
+    const ownerConfigured = ownerEnvManaged || Boolean(cfg.ownerAccount);
     const adminConfigured = this.isAdminEnvConfigured() || Boolean(cfg.adminAccount);
-    const ownerUsername = this.isOwnerEnvConfigured()
+    const ownerUsername = ownerEnvManaged
       ? process.env.OWNER_USERNAME!.trim()
       : cfg.ownerAccount?.username || null;
     const adminUsername = this.isAdminEnvConfigured()
@@ -355,6 +368,7 @@ export class ConfigStore {
       gameAvailability: { ...cfg.gameAvailability },
       ownerConfigured,
       adminConfigured,
+      ownerEnvManaged,
       ownerUsernameHint: Boolean(ownerUsername),
       adminUsername,
     };
@@ -473,8 +487,8 @@ export class ConfigStore {
       throw new Error('Owner account is already configured and locked.');
     }
     const cleanUser = username.trim();
-    if (cleanUser.length < 3 || cleanUser.length > 24 || !/^[a-zA-Z0-9_.-]+$/.test(cleanUser)) {
-      throw new Error('Owner username must be 3-24 characters (letters, numbers, _, ., -).');
+    if (cleanUser.length < 3 || cleanUser.length > 24 || !/^[a-zA-Z0-9_ .-]+$/.test(cleanUser)) {
+      throw new Error('Owner username must be 3-24 characters (letters, numbers, spaces, _, ., -).');
     }
     if (password.length < 8) {
       throw new Error('Owner password must be at least 8 characters.');
@@ -565,8 +579,8 @@ export class ConfigStore {
       );
     }
     const cleanUser = username.trim();
-    if (cleanUser.length < 3 || cleanUser.length > 24 || !/^[a-zA-Z0-9_.-]+$/.test(cleanUser)) {
-      throw new Error('Admin username must be 3-24 characters (letters, numbers, _, ., -).');
+    if (cleanUser.length < 3 || cleanUser.length > 24 || !/^[a-zA-Z0-9_ .-]+$/.test(cleanUser)) {
+      throw new Error('Admin username must be 3-24 characters (letters, numbers, spaces, _, ., -).');
     }
     const ownerName = (await this.getOwnerUsername())?.toLowerCase();
     if (ownerName && cleanUser.toLowerCase() === ownerName) {
@@ -636,8 +650,8 @@ export class ConfigStore {
       throw new Error('No Admin account has been created yet. Set username and password first.');
     }
     const cleanUser = newUsername.trim();
-    if (cleanUser.length < 3 || cleanUser.length > 24 || !/^[a-zA-Z0-9_.-]+$/.test(cleanUser)) {
-      throw new Error('Admin username must be 3-24 characters (letters, numbers, _, ., -).');
+    if (cleanUser.length < 3 || cleanUser.length > 24 || !/^[a-zA-Z0-9_ .-]+$/.test(cleanUser)) {
+      throw new Error('Admin username must be 3-24 characters (letters, numbers, spaces, _, ., -).');
     }
     const ownerName = (await this.getOwnerUsername())?.toLowerCase();
     if (ownerName && cleanUser.toLowerCase() === ownerName) {

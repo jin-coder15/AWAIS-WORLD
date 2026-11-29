@@ -11,6 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "db:migrate": "tsx scripts/migrate-config.ts",
+    "db:reset-owner": "tsx scripts/reset-owner.ts",
     "test": "tsx --test tests/*.test.ts"
   },
   "engines": {

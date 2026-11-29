@@ -930,4 +930,55 @@ describe('AWAIS WORLD Distributed Multi-Instance Integration Suite', () => {
       }
     }
   });
+
+  it('12. Supports spaced Owner/Admin usernames, exposes ownerEnvManaged, and ignores empty-quote env placeholders', async () => {
+    const spacedTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'awais-spaced-owner-'));
+    const spacedCfgPath = path.join(spacedTmp, 'config.json');
+    const spacedBus = new InMemorySharedBus();
+    const prevOwnerUser = process.env.OWNER_USERNAME;
+    const prevOwnerPass = process.env.OWNER_PASSWORD;
+    process.env.OWNER_USERNAME = '""';
+    process.env.OWNER_PASSWORD = '""';
+
+    const spacedSrv = await startTestInstance('vercel-fn-spaced', spacedBus, spacedCfgPath);
+    try {
+      const statusBefore = await apiJson(spacedSrv.baseUrl, '/api/platform/status');
+      assert.equal(statusBefore.status, 200);
+      assert.equal(statusBefore.data.ownerConfigured, false);
+      assert.equal(statusBefore.data.ownerEnvManaged, false);
+
+      const claim = await apiJson(spacedSrv.baseUrl, '/api/auth/bootstrap-owner', {
+        method: 'POST',
+        body: { username: 'Syed Awais', password: 'OwnerPassword123!' },
+      });
+      assert.equal(claim.status, 201);
+      assert.equal(claim.data.session.username, 'Syed Awais');
+      assert.equal(claim.data.session.role, 'owner');
+
+      await apiJson(spacedSrv.baseUrl, '/api/auth/logout', {
+        method: 'POST',
+        token: claim.data.token,
+      });
+
+      const login = await apiJson(spacedSrv.baseUrl, '/api/auth/login-staff', {
+        method: 'POST',
+        body: { portal: 'owner', username: 'syed awais', password: 'OwnerPassword123!' },
+      });
+      assert.equal(login.status, 200);
+      assert.equal(login.data.session.username, 'Syed Awais');
+      assert.equal(login.data.session.role, 'owner');
+
+      const statusAfter = await apiJson(spacedSrv.baseUrl, '/api/platform/status');
+      assert.equal(statusAfter.status, 200);
+      assert.equal(statusAfter.data.ownerConfigured, true);
+      assert.equal(statusAfter.data.ownerEnvManaged, false);
+    } finally {
+      if (prevOwnerUser === undefined) delete process.env.OWNER_USERNAME;
+      else process.env.OWNER_USERNAME = prevOwnerUser;
+      if (prevOwnerPass === undefined) delete process.env.OWNER_PASSWORD;
+      else process.env.OWNER_PASSWORD = prevOwnerPass;
+      await spacedSrv.close();
+      fs.rmSync(spacedTmp, { recursive: true, force: true });
+    }
+  });
 });

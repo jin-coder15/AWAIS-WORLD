@@ -27,6 +27,15 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #f8fafc;
+    box-shadow: 0 0 0 1000px #0f172a inset;
+    transition: background-color 5000s ease-in-out 0s;
+    caret-color: #f8fafc;
+  }
 }
 
 /* Slim, rounded theme-aware scrollbars for desktop pointer devices; keep native touch scrolling on mobile */

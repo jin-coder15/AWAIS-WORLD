@@ -127,8 +127,11 @@ export class SessionManager {
     avatarId?: string;
   }): Promise<{ session: ActiveSession; token: string }> {
     const cleanName = params.username.trim();
-    if (cleanName.length < 2 || cleanName.length > 20 || !/^[a-zA-Z0-9_ .-]+$/.test(cleanName)) {
-      throw new Error('Username must be 2–20 characters using letters, numbers, spaces, _, ., or -.');
+    const maxLen = params.role === 'player' ? 20 : 24;
+    if (cleanName.length < 2 || cleanName.length > maxLen || !/^[a-zA-Z0-9_ .-]+$/.test(cleanName)) {
+      throw new Error(
+        `Username must be 2–${maxLen} characters using letters, numbers, spaces, _, ., or -.`
+      );
     }
 
     if (params.role === 'player' && (await this.configStore.isPrivilegedUsernameReserved(cleanName))) {

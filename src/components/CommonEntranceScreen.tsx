@@ -2,9 +2,12 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Eye,
+  EyeOff,
   Gamepad2,
   KeyRound,
   Lock,
+  RefreshCw,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -32,6 +35,9 @@ export const CommonEntranceScreen: React.FC = () => {
   const {
     currentPath,
     platformStatus,
+    statusLoaded,
+    statusError,
+    refreshStatus,
     kickedMessage,
     clearKickedMessage,
     pendingInviteRoomCode,
@@ -45,6 +51,7 @@ export const CommonEntranceScreen: React.FC = () => {
   );
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [avatarId, setAvatarId] = useState(AVATAR_OPTIONS[0].id);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,13 +70,17 @@ export const CommonEntranceScreen: React.FC = () => {
   const globalLimit = platformStatus?.globalLimit ?? 12;
   const isFull = Boolean(platformStatus?.isFull);
   const maintenanceMode = Boolean(platformStatus?.maintenanceMode);
-  const ownerConfigured = platformStatus ? platformStatus.ownerConfigured : true;
+  const ownerConfigured = Boolean(platformStatus?.ownerConfigured);
+  const ownerEnvManaged = Boolean(platformStatus?.ownerEnvManaged);
+  const ownerStatusPending = !statusLoaded && !platformStatus;
+  const ownerStatusFailed = Boolean(statusError && !platformStatus);
 
   const switchMode = (next: EntryMode) => {
     setError(null);
     clearKickedMessage();
     setUsername('');
     setPassword('');
+    setShowPassword(false);
     setMode(next);
   };
 
@@ -89,6 +100,7 @@ export const CommonEntranceScreen: React.FC = () => {
 
   const handleOwnerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!platformStatus) return;
     setError(null);
     clearKickedMessage();
     setSubmitting(true);
@@ -288,7 +300,13 @@ export const CommonEntranceScreen: React.FC = () => {
                       Silver &amp; Gold Portal
                     </p>
                     <h2 className="font-display text-xl font-extrabold text-white">
-                      {ownerConfigured ? 'Owner Login' : 'Claim Owner Account'}
+                      {ownerStatusPending
+                        ? 'Checking Owner Portal'
+                        : ownerStatusFailed
+                        ? 'Server Status Unavailable'
+                        : ownerConfigured
+                        ? 'Owner Login'
+                        : 'Claim Owner Account'}
                     </h2>
                   </div>
                 </div>
@@ -302,67 +320,120 @@ export const CommonEntranceScreen: React.FC = () => {
                 </button>
               </div>
 
-              <p className="text-xs text-slate-400">
-                {ownerConfigured
-                  ? 'Enter your configured Owner username and password to open the private Owner Dashboard.'
-                  : 'First-time setup: claim the sole Owner account for this AWAIS WORLD server.'}
-              </p>
-
-              {error && (
-                <div className="rounded-xl bg-red-500/15 border border-red-500/30 p-3.5 text-xs text-red-200">
-                  {error}
+              {ownerStatusPending && (
+                <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 text-xs text-slate-300">
+                  Connecting to AWAIS WORLD backend...
                 </div>
               )}
 
-              <form onSubmit={handleOwnerSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Owner Username
-                  </label>
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Enter Owner username"
-                    minLength={3}
-                    required
-                    autoComplete="username"
-                    autoFocus
-                    className="w-full px-4 py-3 rounded-xl border border-slate-700 bg-slate-900 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
+              {ownerStatusFailed && (
+                <div className="rounded-xl bg-red-500/15 border border-red-500/30 p-4 text-xs text-red-200 space-y-3">
+                  <p className="font-semibold">Unable to check Owner configuration:</p>
+                  <p className="text-red-200/90">{statusError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void refreshStatus()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/30 text-red-100 font-semibold transition-colors"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Retry</span>
+                  </button>
                 </div>
+              )}
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Owner Password
-                  </label>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={ownerConfigured ? 'Enter Owner password' : 'Minimum 8 characters'}
-                    minLength={ownerConfigured ? 1 : 8}
-                    required
-                    autoComplete={ownerConfigured ? 'current-password' : 'new-password'}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-700 bg-slate-900 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
+              {platformStatus && (
+                <>
+                  <p className="text-xs text-slate-400">
+                    {ownerConfigured
+                      ? 'Enter your configured Owner username and password to open the private Owner Dashboard.'
+                      : 'First-time setup: claim the sole Owner account for this AWAIS WORLD server.'}
+                  </p>
 
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-slate-200 via-amber-300 to-amber-500 hover:brightness-105 disabled:opacity-50 text-slate-950 font-display font-bold text-sm flex items-center justify-center gap-2 transition-all"
-                >
-                  <KeyRound className="w-4 h-4" />
-                  <span>
-                    {submitting
-                      ? 'Authenticating...'
-                      : ownerConfigured
-                      ? 'Verify & Open Owner Dashboard'
-                      : 'Claim Owner & Enter'}
-                  </span>
-                </button>
-              </form>
+                  {ownerConfigured && ownerEnvManaged && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-400/25 px-3.5 py-2.5 text-[11px] text-amber-200/90">
+                      Owner access is currently controlled by server environment variables (
+                      <span className="font-mono">OWNER_USERNAME</span> &amp;{' '}
+                      <span className="font-mono">OWNER_PASSWORD</span>).
+                    </div>
+                  )}
+
+                  {error && (
+                    <div className="rounded-xl bg-red-500/15 border border-red-500/30 p-3.5 text-xs text-red-200 space-y-1.5">
+                      <p className="font-semibold">{error}</p>
+                      {error === 'Invalid credentials.' && (
+                        <p className="text-[11px] text-red-200/80 leading-relaxed">
+                          {ownerEnvManaged
+                            ? 'Check that your username and password match the OWNER_USERNAME and OWNER_PASSWORD variables configured on the server.'
+                            : 'Verify both the exact Owner username (check if browser autofill filled a different name) and password saved in your database.'}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleOwnerSubmit} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                        Owner Username
+                      </label>
+                      <input
+                        type="text"
+                        name="awais_owner_username"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        placeholder="Enter Owner username"
+                        minLength={3}
+                        maxLength={24}
+                        required
+                        autoComplete="off"
+                        autoFocus
+                        className="w-full px-4 py-3 rounded-xl border border-slate-700 bg-slate-900 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                        Owner Password
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          name="awais_owner_password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder={ownerConfigured ? 'Enter Owner password' : 'Minimum 8 characters'}
+                          minLength={ownerConfigured ? 1 : 8}
+                          required
+                          autoComplete={ownerConfigured ? 'current-password' : 'new-password'}
+                          className="w-full pl-4 pr-11 py-3 rounded-xl border border-slate-700 bg-slate-900 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-1"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-slate-200 via-amber-300 to-amber-500 hover:brightness-105 disabled:opacity-50 text-slate-950 font-display font-bold text-sm flex items-center justify-center gap-2 transition-all"
+                    >
+                      <KeyRound className="w-4 h-4" />
+                      <span>
+                        {submitting
+                          ? 'Authenticating...'
+                          : ownerConfigured
+                          ? 'Verify & Open Owner Dashboard'
+                          : 'Claim Owner & Enter'}
+                      </span>
+                    </button>
+                  </form>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -421,11 +492,13 @@ export const CommonEntranceScreen: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  name="awais_admin_username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Enter Admin username"
+                  maxLength={24}
                   required
-                  autoComplete="username"
+                  autoComplete="off"
                   autoFocus
                   className="w-full px-4 py-3 rounded-xl border border-slate-700 bg-slate-950 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
@@ -435,15 +508,26 @@ export const CommonEntranceScreen: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Admin Password
                 </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter Admin password"
-                  required
-                  autoComplete="current-password"
-                  className="w-full px-4 py-3 rounded-xl border border-slate-700 bg-slate-950 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    name="awais_admin_password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter Admin password"
+                    required
+                    autoComplete="current-password"
+                    className="w-full pl-4 pr-11 py-3 rounded-xl border border-slate-700 bg-slate-950 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-1"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <button

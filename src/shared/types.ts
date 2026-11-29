@@ -107,6 +107,7 @@ export interface PlatformPublicStatus {
   maxNormalPlayers?: number;
   ownerConfigured: boolean;
   adminConfigured: boolean;
+  ownerEnvManaged?: boolean;
   maintenanceMode: boolean;
   allowPrivateRooms?: boolean;
   announcementBanner: string;
