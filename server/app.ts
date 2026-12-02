@@ -33,7 +33,10 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
 }
 
 function isRequestHttps(req: Request): boolean {
-  const fwdProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const fwdProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
   return req.secure || fwdProto === 'https';
 }
 
@@ -282,7 +285,7 @@ export function createApp(runtime: PlatformRuntime) {
     '/api/platform/status',
     asyncRoute(async (_req, res) => {
       const [pub, activeUsers, isFull, normalPlayerCount, maxNormalPlayers] = await Promise.all([
-        runtime.configStore.getPublicSettings(),
+        runtime.configStore.getPublicSettings(true),
         runtime.sessionManager.getActiveCount(),
         runtime.sessionManager.isPlatformFull(),
         runtime.sessionManager.getNormalPlayerCount(),
@@ -298,6 +301,7 @@ export function createApp(runtime: PlatformRuntime) {
         ownerConfigured: pub.ownerConfigured,
         adminConfigured: pub.adminConfigured,
         ownerEnvManaged: pub.ownerEnvManaged,
+        adminEnvManaged: pub.adminEnvManaged,
         maintenanceMode: pub.maintenanceMode,
         allowPrivateRooms: pub.allowPrivateRooms,
         announcementBanner: pub.announcementBanner,
@@ -385,6 +389,12 @@ export function createApp(runtime: PlatformRuntime) {
         }
 
         if (portal === 'owner') {
+          if (!(await runtime.configStore.isOwnerConfigured(true))) {
+            res.status(403).json({
+              error: 'Owner account is not initialized yet. Please claim the Owner account first.',
+            });
+            return;
+          }
           const verifiedOwner = await runtime.configStore.verifyOwnerCredentials(username, password);
           if (verifiedOwner) {
             const { session, token } = await runtime.sessionManager.createSession({
@@ -401,6 +411,13 @@ export function createApp(runtime: PlatformRuntime) {
         }
 
         if (portal === 'admin') {
+          if (!(await runtime.configStore.isAdminConfigured(true))) {
+            res.status(403).json({
+              error:
+                'Admin account is not initialized yet. Ask the Owner to configure Admin credentials in the Owner Dashboard (or set ADMIN_USERNAME and ADMIN_PASSWORD in Vercel Environment Variables).',
+            });
+            return;
+          }
           const verifiedAdmin = await runtime.configStore.verifyAdminCredentials(username, password);
           if (verifiedAdmin) {
             const { session, token } = await runtime.sessionManager.createSession({
@@ -435,6 +452,12 @@ export function createApp(runtime: PlatformRuntime) {
           res.status(400).json({ error: 'Username and password are required.' });
           return;
         }
+        if (!(await runtime.configStore.isOwnerConfigured(true))) {
+          res.status(403).json({
+            error: 'Owner account is not initialized yet. Please claim the Owner account first.',
+          });
+          return;
+        }
         const verifiedUsername = await runtime.configStore.verifyOwnerCredentials(username, password);
         if (!verifiedUsername) {
           res.status(401).json({ error: 'Invalid credentials.' });
@@ -465,6 +488,13 @@ export function createApp(runtime: PlatformRuntime) {
         const { username, password } = req.body || {};
         if (typeof username !== 'string' || typeof password !== 'string') {
           res.status(400).json({ error: 'Username and password are required.' });
+          return;
+        }
+        if (!(await runtime.configStore.isAdminConfigured(true))) {
+          res.status(403).json({
+            error:
+              'Admin account is not initialized yet. Ask the Owner to configure Admin credentials in the Owner Dashboard (or set ADMIN_USERNAME and ADMIN_PASSWORD in Vercel Environment Variables).',
+          });
           return;
         }
         const verifiedUsername = await runtime.configStore.verifyAdminCredentials(username, password);

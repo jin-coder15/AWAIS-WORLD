@@ -20,22 +20,25 @@ export const AccessDeniedScreen: React.FC<AccessDeniedScreenProps> = ({ attempte
   };
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-slate-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-slate-900 border border-red-500/30 rounded-3xl p-7 shadow-2xl space-y-5 text-center">
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center">
-          <ShieldAlert className="w-7 h-7 text-red-400" />
+    <div className="min-h-screen bg-[var(--awais-bg-canvas)] text-[var(--awais-text-primary)] flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-[var(--awais-surface)] border border-red-500/35 rounded-3xl p-7 shadow-[var(--awais-shadow)] space-y-5 text-center">
+        <div className="w-14 h-14 mx-auto rounded-2xl bg-red-500/15 border border-red-500/35 flex items-center justify-center">
+          <ShieldAlert className="w-7 h-7 text-red-500 dark:text-red-400" />
         </div>
 
         <div className="space-y-1.5">
-          <p className="font-mono text-xs font-bold uppercase tracking-widest text-red-400">
+          <p className="font-mono text-xs font-bold uppercase tracking-widest text-red-600 dark:text-red-400">
             403 · Access Denied
           </p>
-          <h1 className="font-display text-2xl font-extrabold text-white">
+          <h1 className="font-display text-2xl font-extrabold text-[var(--awais-text-primary)]">
             Restricted Portal
           </h1>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-[var(--awais-text-secondary)] leading-relaxed">
             Your active session ({session?.username || 'Guest'}) does not have permission to access{' '}
-            <span className="font-mono text-slate-200">{attemptedPath}</span>.
+            <span className="font-mono text-[var(--awais-text-primary)] font-semibold">
+              {attemptedPath}
+            </span>
+            .
           </p>
         </div>
 
@@ -54,7 +57,7 @@ export const AccessDeniedScreen: React.FC<AccessDeniedScreenProps> = ({ attempte
           <button
             type="button"
             onClick={logout}
-            className="py-2.5 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+            className="py-2.5 px-4 rounded-xl border border-[var(--awais-border-strong)] hover:bg-[var(--awais-surface-elevated)] text-[var(--awais-text-secondary)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Leave Session</span>

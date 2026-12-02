@@ -231,9 +231,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const root = document.documentElement;
     if (theme === 'dark') {
       root.classList.add('dark');
+      root.classList.remove('light');
     } else {
       root.classList.remove('dark');
+      root.classList.add('light');
     }
+    root.style.colorScheme = theme;
     window.localStorage.setItem('awais_theme', theme);
   }, [theme]);
 
@@ -502,7 +505,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   globalLimit: p.globalLimit,
                   isFull: p.isFull,
                   ownerConfigured: p.config.ownerConfigured,
+                  ownerEnvManaged: p.config.ownerEnvManaged ?? prev?.ownerEnvManaged,
                   adminConfigured: p.config.adminConfigured,
+                  adminEnvManaged: p.config.adminEnvManaged ?? prev?.adminEnvManaged,
                   maintenanceMode: p.config.maintenanceMode,
                   allowPrivateRooms: p.config.allowPrivateRooms,
                   announcementBanner: p.config.announcementBanner,
@@ -854,8 +859,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       },
       body: JSON.stringify({ username, avatarId }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Unable to join platform.');
+    if (currentPath !== '/play') {
+      navigateTo('/play');
+    }
     setToken(data.token);
     setSession(data.session);
     setKickedMessage(null);
@@ -888,8 +896,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       },
       body: JSON.stringify({ username, password }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Owner setup failed.');
+    if (currentPath !== '/owner') {
+      navigateTo('/owner');
+    }
     setToken(data.token);
     setSession(data.session);
     setKickedMessage(null);
@@ -911,7 +922,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       },
       body: JSON.stringify({ portal, username, password }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Invalid credentials.');
 
     const verifiedSession: PublicPlayerSession = data.session;
@@ -920,10 +931,19 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setKickedMessage(null);
 
     if (verifiedSession.role === 'owner') {
+      if (currentPath !== '/owner' && currentPath !== '/admin') {
+        navigateTo('/owner');
+      }
       setActiveNav('owner-dashboard');
     } else if (verifiedSession.role === 'admin') {
+      if (currentPath !== '/admin') {
+        navigateTo('/admin');
+      }
       setActiveNav('admin-dashboard');
     } else {
+      if (currentPath !== '/play') {
+        navigateTo('/play');
+      }
       setActiveNav('home');
     }
 

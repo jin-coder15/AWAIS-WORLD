@@ -987,4 +987,177 @@ describe('AWAIS WORLD Distributed Multi-Instance Integration Suite', () => {
       fs.rmSync(spacedTmp, { recursive: true, force: true });
     }
   });
+
+  it('13. Handles uninitialized Admin with 403, Vercel env-var Admin credentials (>24 chars/quotes), and HttpOnly cookie /api/auth/me persistence', async () => {
+    const adminTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'awais-admin-login-'));
+    const adminCfgPath = path.join(adminTmp, 'config.json');
+    const adminBus = new InMemorySharedBus();
+    const prevAdminUser = process.env.ADMIN_USERNAME;
+    const prevAdminPass = process.env.ADMIN_PASSWORD;
+    delete process.env.ADMIN_USERNAME;
+    delete process.env.ADMIN_PASSWORD;
+
+    const srv = await startTestInstance('vercel-fn-admin-check', adminBus, adminCfgPath);
+    try {
+      // Uninitialized Admin must return 403 setup message rather than misleading 401 Invalid credentials
+      const uninitStatus = await apiJson(srv.baseUrl, '/api/platform/status');
+      assert.equal(uninitStatus.status, 200);
+      assert.equal(uninitStatus.data.adminConfigured, false);
+      assert.equal(uninitStatus.data.adminEnvManaged, false);
+
+      const uninitLogin = await apiJson(srv.baseUrl, '/api/auth/login-staff', {
+        method: 'POST',
+        body: { portal: 'admin', username: 'Anyone', password: 'SomePassword123!' },
+      });
+      assert.equal(uninitLogin.status, 403);
+      assert.match(uninitLogin.data.error, /not initialized yet/i);
+
+      // Vercel env-managed Admin credentials with quotes, CR/LF, and email-length (>24 char) username
+      process.env.ADMIN_USERNAME = '"admin.moderator@awais-world.vercel.app"\r\n';
+      process.env.ADMIN_PASSWORD = '"SuperStrongEnvAdminPass!99"\r\n';
+
+      const envStatus = await apiJson(srv.baseUrl, '/api/platform/status');
+      assert.equal(envStatus.status, 200);
+      assert.equal(envStatus.data.adminConfigured, true);
+      assert.equal(envStatus.data.adminEnvManaged, true);
+
+      const envLoginRes = await fetch(`${srv.baseUrl}/api/auth/login-staff`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({
+          portal: 'admin',
+          username: 'Admin.Moderator@awais-world.vercel.app',
+          password: 'SuperStrongEnvAdminPass!99',
+        }),
+      });
+      assert.equal(envLoginRes.status, 200);
+      const envLoginData = await envLoginRes.json();
+      assert.equal(envLoginData.session.role, 'admin');
+      assert.equal(envLoginData.session.username, 'admin.moderator@awais-world.vercel.app');
+
+      // Extract HttpOnly session cookie and verify /api/auth/me restores Admin session without Bearer header
+      const setCookie = envLoginRes.headers.get('set-cookie') || '';
+      const cookiePair = setCookie.split(';')[0];
+      assert.ok(cookiePair.includes('awais_session='));
+
+      const meRes = await fetch(`${srv.baseUrl}/api/auth/me`, {
+        headers: {
+          Cookie: cookiePair,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+      assert.equal(meRes.status, 200);
+      const meData = await meRes.json();
+      assert.equal(meData.session.role, 'admin');
+      assert.equal(meData.session.username, 'admin.moderator@awais-world.vercel.app');
+    } finally {
+      if (prevAdminUser === undefined) delete process.env.ADMIN_USERNAME;
+      else process.env.ADMIN_USERNAME = prevAdminUser;
+      if (prevAdminPass === undefined) delete process.env.ADMIN_PASSWORD;
+      else process.env.ADMIN_PASSWORD = prevAdminPass;
+      await srv.close();
+      fs.rmSync(adminTmp, { recursive: true, force: true });
+    }
+  });
+
+  it("14. Broadcasts ADMINS WIN for Admin victories and KING'S WIN for Owner victories with winner username", async () => {
+    const ownerRes = await apiJson(instanceA.baseUrl, '/api/auth/login-staff', {
+      method: 'POST',
+      body: { portal: 'owner', username: 'AwaisOwner', password: 'OwnerPassword123!' },
+    });
+    const adminRes = await apiJson(instanceB.baseUrl, '/api/auth/login-staff', {
+      method: 'POST',
+      body: { portal: 'admin', username: 'AwaisAdmin', password: 'AdminPassword123!' },
+    });
+    const playerRes = await apiJson(instanceA.baseUrl, '/api/auth/enter-player', {
+      method: 'POST',
+      ip: nextTestIp(),
+      body: { username: 'ChallengerOne' },
+    });
+    assert.equal(ownerRes.status, 200);
+    assert.equal(adminRes.status, 200);
+    assert.equal(playerRes.status, 201);
+
+    const wsOwner = new WsClientHelper(`${instanceA.wsBaseUrl}?token=${encodeURIComponent(ownerRes.data.token)}`);
+    const wsAdmin = new WsClientHelper(`${instanceB.wsBaseUrl}?token=${encodeURIComponent(adminRes.data.token)}`);
+    const wsPlayer = new WsClientHelper(`${instanceA.wsBaseUrl}?token=${encodeURIComponent(playerRes.data.token)}`);
+    await Promise.all([
+      wsOwner.waitFor((m) => m.type === 'ws:welcome'),
+      wsAdmin.waitFor((m) => m.type === 'ws:welcome'),
+      wsPlayer.waitFor((m) => m.type === 'ws:welcome'),
+    ]);
+
+    // Admin wins Tic Tac Toe -> ADMINS WIN
+    const adminRoom = await apiJson(instanceB.baseUrl, '/api/rooms', {
+      method: 'POST',
+      token: adminRes.data.token,
+      body: { gameId: 'tic-tac-toe', isPrivate: false },
+    });
+    assert.equal(adminRoom.status, 201);
+    await apiJson(instanceA.baseUrl, `/api/rooms/${adminRoom.data.room.roomId}/join`, {
+      method: 'POST',
+      token: playerRes.data.token,
+    });
+    await wsAdmin.waitFor((m) => m.type === 'ttt:state' && m.payload.status === 'playing');
+
+    wsAdmin.send({ type: 'game:action', payload: { type: 'make_move', index: 0 } });
+    await wsPlayer.waitFor((m) => m.type === 'ttt:state' && m.payload.moveCount === 1);
+    wsPlayer.send({ type: 'game:action', payload: { type: 'make_move', index: 3 } });
+    await wsAdmin.waitFor((m) => m.type === 'ttt:state' && m.payload.moveCount === 2);
+    wsAdmin.send({ type: 'game:action', payload: { type: 'make_move', index: 1 } });
+    await wsPlayer.waitFor((m) => m.type === 'ttt:state' && m.payload.moveCount === 3);
+    wsPlayer.send({ type: 'game:action', payload: { type: 'make_move', index: 4 } });
+    await wsAdmin.waitFor((m) => m.type === 'ttt:state' && m.payload.moveCount === 4);
+    wsAdmin.send({ type: 'game:action', payload: { type: 'make_move', index: 2 } });
+
+    const adminVictory = await wsPlayer.waitFor(
+      (m) => m.type === 'platform:victory' && m.payload.winnerUsername === 'AwaisAdmin'
+    );
+    assert.equal(adminVictory.payload.title, 'ADMINS WIN');
+    assert.equal(adminVictory.payload.winnerUsername, 'AwaisAdmin');
+
+    await apiJson(instanceB.baseUrl, '/api/rooms/leave', { method: 'POST', token: adminRes.data.token });
+    await apiJson(instanceA.baseUrl, '/api/rooms/leave', { method: 'POST', token: playerRes.data.token });
+
+    // Owner wins Tic Tac Toe -> KING'S WIN
+    const ownerRoom = await apiJson(instanceA.baseUrl, '/api/rooms', {
+      method: 'POST',
+      token: ownerRes.data.token,
+      body: { gameId: 'tic-tac-toe', isPrivate: false },
+    });
+    assert.equal(ownerRoom.status, 201);
+    await apiJson(instanceA.baseUrl, `/api/rooms/${ownerRoom.data.room.roomId}/join`, {
+      method: 'POST',
+      token: playerRes.data.token,
+    });
+    await wsOwner.waitFor((m) => m.type === 'ttt:state' && m.payload.status === 'playing');
+
+    const idxBeforeOwnerMatch = wsPlayer.messages.length;
+    wsOwner.send({ type: 'game:action', payload: { type: 'make_move', index: 0 } });
+    await wsPlayer.waitForNext((m) => m.type === 'ttt:state' && m.payload.moveCount === 1, idxBeforeOwnerMatch);
+    wsPlayer.send({ type: 'game:action', payload: { type: 'make_move', index: 3 } });
+    await wsOwner.waitFor((m) => m.type === 'ttt:state' && m.payload.moveCount === 2 && m.payload.roomId === ownerRoom.data.room.roomId);
+    wsOwner.send({ type: 'game:action', payload: { type: 'make_move', index: 1 } });
+    await wsPlayer.waitForNext((m) => m.type === 'ttt:state' && m.payload.moveCount === 3, idxBeforeOwnerMatch);
+    wsPlayer.send({ type: 'game:action', payload: { type: 'make_move', index: 4 } });
+    await wsOwner.waitFor((m) => m.type === 'ttt:state' && m.payload.moveCount === 4 && m.payload.roomId === ownerRoom.data.room.roomId);
+    wsOwner.send({ type: 'game:action', payload: { type: 'make_move', index: 2 } });
+
+    const ownerVictory = await wsPlayer.waitForNext(
+      (m) => m.type === 'platform:victory' && m.payload.winnerUsername === 'AwaisOwner',
+      idxBeforeOwnerMatch
+    );
+    assert.equal(ownerVictory.payload.title, "KING'S WIN");
+    assert.equal(ownerVictory.payload.winnerUsername, 'AwaisOwner');
+
+    await Promise.all([wsOwner.close(), wsAdmin.close(), wsPlayer.close()]);
+    await Promise.all([
+      apiJson(instanceA.baseUrl, '/api/auth/logout', { method: 'POST', token: ownerRes.data.token }),
+      apiJson(instanceB.baseUrl, '/api/auth/logout', { method: 'POST', token: adminRes.data.token }),
+      apiJson(instanceA.baseUrl, '/api/auth/logout', { method: 'POST', token: playerRes.data.token }),
+    ]);
+  });
 });

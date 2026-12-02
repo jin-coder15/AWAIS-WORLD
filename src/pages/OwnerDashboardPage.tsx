@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Ban, Crown, DoorOpen, KeyRound, Lock, Power, Save, Shield, Sliders, Users } from 'lucide-react';
+import { Ban, Crown, DoorOpen, Eye, EyeOff, KeyRound, Lock, Power, Save, Shield, Sliders, Users } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { GameId, PublicPlayerSession, RoomSummary } from '../shared/types';
 import { GAME_CATALOG } from '../shared/awaisBoardData';
@@ -28,8 +28,10 @@ export const OwnerDashboardPage: React.FC = () => {
   // Forms
   const [adminUserInput, setAdminUserInput] = useState('');
   const [adminPassInput, setAdminPassInput] = useState('');
+  const [showAdminPass, setShowAdminPass] = useState(false);
   const [newAdminUsernameInput, setNewAdminUsernameInput] = useState('');
   const [resetAdminPassInput, setResetAdminPassInput] = useState('');
+  const [showResetAdminPass, setShowResetAdminPass] = useState(false);
   const [ownerCurrentPass, setOwnerCurrentPass] = useState('');
   const [ownerNewPass, setOwnerNewPass] = useState('');
 
@@ -548,21 +550,37 @@ export const OwnerDashboardPage: React.FC = () => {
                     type="text"
                     value={adminUserInput}
                     onChange={(e) => setAdminUserInput(e.target.value)}
-                    placeholder="Admin username (3+ chars)"
+                    placeholder="Admin username (3-24 chars)"
                     required
                     minLength={3}
+                    maxLength={24}
+                    autoComplete="off"
                     className="w-full min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
-                  <input
-                    type="password"
-                    value={adminPassInput}
-                    onChange={(e) => setAdminPassInput(e.target.value)}
-                    placeholder="Admin password (8+ chars)"
-                    required
-                    minLength={8}
-                    className="w-full min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showAdminPass ? 'text' : 'password'}
+                      value={adminPassInput}
+                      onChange={(e) => setAdminPassInput(e.target.value)}
+                      placeholder="Admin password (8+ chars)"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      className="w-full min-w-0 pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPass((prev) => !prev)}
+                      aria-label={showAdminPass ? 'Hide Admin password' : 'Show Admin password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+                    >
+                      {showAdminPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
                 </div>
+                <p className="text-[11px] text-slate-500">
+                  Username: 3–24 characters (letters, numbers, spaces, dots, underscores, or hyphens).
+                </p>
                 <button
                   type="submit"
                   className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold"
@@ -585,6 +603,8 @@ export const OwnerDashboardPage: React.FC = () => {
                         placeholder={`New username (current: ${adminUsernameDisplay})`}
                         required
                         minLength={3}
+                        maxLength={24}
+                        autoComplete="off"
                         className="w-full min-w-0 flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                       />
                       <button
@@ -601,15 +621,26 @@ export const OwnerDashboardPage: React.FC = () => {
                       Reset Admin Password (Owner Override · No Previous Password Required)
                     </label>
                     <div className="flex flex-col sm:flex-row gap-2 w-full">
-                      <input
-                        type="password"
-                        value={resetAdminPassInput}
-                        onChange={(e) => setResetAdminPassInput(e.target.value)}
-                        placeholder="New Admin password (8+ chars)"
-                        required
-                        minLength={8}
-                        className="w-full min-w-0 flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                      />
+                      <div className="relative flex-1 min-w-0">
+                        <input
+                          type={showResetAdminPass ? 'text' : 'password'}
+                          value={resetAdminPassInput}
+                          onChange={(e) => setResetAdminPassInput(e.target.value)}
+                          placeholder="New Admin password (8+ chars)"
+                          required
+                          minLength={8}
+                          autoComplete="new-password"
+                          className="w-full min-w-0 pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowResetAdminPass((prev) => !prev)}
+                          aria-label={showResetAdminPass ? 'Hide password' : 'Show password'}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+                        >
+                          {showResetAdminPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
                       <button
                         type="submit"
                         className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-slate-100 dark:hover:bg-slate-800"

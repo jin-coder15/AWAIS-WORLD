@@ -166,9 +166,9 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-slate-50 dark:bg-[var(--awais-bg-canvas)] text-slate-900 dark:text-slate-100">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:w-[260px] lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 z-30">
+      <aside className="hidden lg:flex lg:w-[260px] lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-[var(--awais-surface)] border-r border-slate-200 dark:border-slate-800 z-30">
         {renderNavContent()}
       </aside>
 

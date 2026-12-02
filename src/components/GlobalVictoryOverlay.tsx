@@ -121,7 +121,7 @@ export const GlobalVictoryOverlay: React.FC = () => {
                     : 'bg-gradient-to-r from-pink-200 via-white to-pink-300 bg-clip-text text-transparent'
                 }`}
               >
-                {isKing ? "KING'S WIN" : "QUEEN'S WIN"}
+                {isKing ? "KING'S WIN" : "ADMINS WIN"}
               </h2>
 
               <p

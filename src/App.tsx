@@ -26,10 +26,12 @@ const HubShell: React.FC = () => {
 
   if (!authInitialized) {
     return (
-      <div className="min-h-screen bg-[#070B14] text-slate-300 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[var(--awais-bg-canvas)] text-[var(--awais-text-secondary)] flex items-center justify-center p-4">
         <div className="text-center space-y-2">
-          <p className="font-display text-lg font-bold tracking-tight text-white">AWAIS WORLD</p>
-          <p className="text-xs text-slate-400">Verifying session...</p>
+          <p className="font-display text-lg font-bold tracking-tight text-[var(--awais-text-primary)]">
+            AWAIS WORLD
+          </p>
+          <p className="text-xs text-[var(--awais-text-muted)]">Verifying session...</p>
         </div>
       </div>
     );

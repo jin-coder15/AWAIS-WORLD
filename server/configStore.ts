@@ -33,6 +33,7 @@ export interface PublicPlatformSettings {
   ownerConfigured: boolean;
   adminConfigured: boolean;
   ownerEnvManaged: boolean;
+  adminEnvManaged: boolean;
   ownerUsernameHint: boolean;
   adminUsername: string | null;
 }
@@ -302,23 +303,47 @@ export class ConfigStore {
     return cfg;
   }
 
-  private hasUsableEnvValue(raw: string | undefined): boolean {
-    const trimmed = raw?.trim();
-    return Boolean(trimmed && trimmed !== '""' && trimmed !== "''");
+  private readEnvCredential(
+    raw: string | undefined,
+    options: { trimWhitespace: boolean }
+  ): string | null {
+    if (typeof raw !== 'string') return null;
+    let val = raw.replace(/[\r\n]+$/g, '');
+    if (options.trimWhitespace) {
+      val = val.trim();
+    }
+    if (
+      val.length >= 2 &&
+      ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'")))
+    ) {
+      val = val.slice(1, -1);
+      if (options.trimWhitespace) {
+        val = val.trim();
+      }
+    }
+    return val.length > 0 ? val : null;
+  }
+
+  private getOwnerEnvPair(): { username: string; password: string } | null {
+    const username = this.readEnvCredential(process.env.OWNER_USERNAME, { trimWhitespace: true });
+    const password = this.readEnvCredential(process.env.OWNER_PASSWORD, { trimWhitespace: false });
+    if (!username || !password) return null;
+    return { username, password };
+  }
+
+  private getAdminEnvPair(): { username: string; password: string } | null {
+    const username = this.readEnvCredential(process.env.ADMIN_USERNAME, { trimWhitespace: true });
+    const password = this.readEnvCredential(process.env.ADMIN_PASSWORD, { trimWhitespace: false });
+    if (!username || !password) return null;
+    return { username, password };
   }
 
   isOwnerEnvConfigured(): boolean {
-    return (
-      this.hasUsableEnvValue(process.env.OWNER_USERNAME) &&
-      this.hasUsableEnvValue(process.env.OWNER_PASSWORD)
-    );
+    return Boolean(this.getOwnerEnvPair());
   }
 
   isAdminEnvConfigured(): boolean {
-    return (
-      this.hasUsableEnvValue(process.env.ADMIN_USERNAME) &&
-      this.hasUsableEnvValue(process.env.ADMIN_PASSWORD)
-    );
+    return Boolean(this.getAdminEnvPair());
   }
 
   async getGlobalLimit(): Promise<number> {
@@ -349,15 +374,14 @@ export class ConfigStore {
   }
 
   formatPublicSettings(cfg: PersistentPlatformConfig): PublicPlatformSettings {
-    const ownerEnvManaged = this.isOwnerEnvConfigured();
+    const ownerEnv = this.getOwnerEnvPair();
+    const adminEnv = this.getAdminEnvPair();
+    const ownerEnvManaged = Boolean(ownerEnv);
+    const adminEnvManaged = Boolean(adminEnv);
     const ownerConfigured = ownerEnvManaged || Boolean(cfg.ownerAccount);
-    const adminConfigured = this.isAdminEnvConfigured() || Boolean(cfg.adminAccount);
-    const ownerUsername = ownerEnvManaged
-      ? process.env.OWNER_USERNAME!.trim()
-      : cfg.ownerAccount?.username || null;
-    const adminUsername = this.isAdminEnvConfigured()
-      ? process.env.ADMIN_USERNAME!.trim()
-      : cfg.adminAccount?.username || null;
+    const adminConfigured = adminEnvManaged || Boolean(cfg.adminAccount);
+    const ownerUsername = ownerEnv ? ownerEnv.username : cfg.ownerAccount?.username || null;
+    const adminUsername = adminEnv ? adminEnv.username : cfg.adminAccount?.username || null;
 
     return {
       globalPlayerLimit: cfg.globalPlayerLimit,
@@ -369,6 +393,7 @@ export class ConfigStore {
       ownerConfigured,
       adminConfigured,
       ownerEnvManaged,
+      adminEnvManaged,
       ownerUsernameHint: Boolean(ownerUsername),
       adminUsername,
     };
@@ -440,29 +465,31 @@ export class ConfigStore {
     return Boolean(cfg.gameAvailability[gameId]);
   }
 
-  async isOwnerConfigured(): Promise<boolean> {
+  async isOwnerConfigured(forceRefresh = false): Promise<boolean> {
     if (this.isOwnerEnvConfigured()) return true;
-    const cfg = await this.loadConfig();
+    const cfg = await this.loadConfig(forceRefresh);
     return Boolean(cfg.ownerAccount);
   }
 
-  async isAdminConfigured(): Promise<boolean> {
+  async isAdminConfigured(forceRefresh = false): Promise<boolean> {
     if (this.isAdminEnvConfigured()) return true;
-    const cfg = await this.loadConfig();
+    const cfg = await this.loadConfig(forceRefresh);
     return Boolean(cfg.adminAccount);
   }
 
   async getOwnerUsername(): Promise<string | null> {
-    if (this.isOwnerEnvConfigured()) {
-      return process.env.OWNER_USERNAME!.trim();
+    const ownerEnv = this.getOwnerEnvPair();
+    if (ownerEnv) {
+      return ownerEnv.username;
     }
     const cfg = await this.loadConfig();
     return cfg.ownerAccount?.username || null;
   }
 
   async getAdminUsername(): Promise<string | null> {
-    if (this.isAdminEnvConfigured()) {
-      return process.env.ADMIN_USERNAME!.trim();
+    const adminEnv = this.getAdminEnvPair();
+    if (adminEnv) {
+      return adminEnv.username;
     }
     const cfg = await this.loadConfig();
     return cfg.adminAccount?.username || null;
@@ -523,14 +550,13 @@ export class ConfigStore {
 
   async verifyOwnerCredentials(username: string, password: string): Promise<string | null> {
     const cleanUser = username.trim();
-    if (this.isOwnerEnvConfigured()) {
-      const envUser = process.env.OWNER_USERNAME!.trim();
-      const envPass = process.env.OWNER_PASSWORD!;
-      if (cleanUser.toLowerCase() !== envUser.toLowerCase()) return null;
+    const ownerEnv = this.getOwnerEnvPair();
+    if (ownerEnv) {
+      if (cleanUser.toLowerCase() !== ownerEnv.username.toLowerCase()) return null;
       const a = Buffer.from(password);
-      const b = Buffer.from(envPass);
+      const b = Buffer.from(ownerEnv.password);
       if (a.length !== b.length) return null;
-      return crypto.timingSafeEqual(a, b) ? envUser : null;
+      return crypto.timingSafeEqual(a, b) ? ownerEnv.username : null;
     }
     const cfg = await this.loadConfig(true);
     const stored = cfg.ownerAccount;
@@ -675,14 +701,13 @@ export class ConfigStore {
 
   async verifyAdminCredentials(username: string, password: string): Promise<string | null> {
     const cleanUser = username.trim();
-    if (this.isAdminEnvConfigured()) {
-      const envUser = process.env.ADMIN_USERNAME!.trim();
-      const envPass = process.env.ADMIN_PASSWORD!;
-      if (cleanUser.toLowerCase() !== envUser.toLowerCase()) return null;
+    const adminEnv = this.getAdminEnvPair();
+    if (adminEnv) {
+      if (cleanUser.toLowerCase() !== adminEnv.username.toLowerCase()) return null;
       const a = Buffer.from(password);
-      const b = Buffer.from(envPass);
+      const b = Buffer.from(adminEnv.password);
       if (a.length !== b.length) return null;
-      return crypto.timingSafeEqual(a, b) ? envUser : null;
+      return crypto.timingSafeEqual(a, b) ? adminEnv.username : null;
     }
     const cfg = await this.loadConfig(true);
     const stored = cfg.adminAccount;

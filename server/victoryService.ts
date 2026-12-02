@@ -33,7 +33,7 @@ export class VictoryService {
       role === 'owner'
         ? "KING'S WIN"
         : role === 'admin'
-        ? "QUEEN'S WIN"
+        ? "ADMINS WIN"
         : `${username} Won ${gameName}`;
 
     const now = Date.now();

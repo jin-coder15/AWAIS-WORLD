@@ -127,15 +127,17 @@ export class SessionManager {
     avatarId?: string;
   }): Promise<{ session: ActiveSession; token: string }> {
     const cleanName = params.username.trim();
-    const maxLen = params.role === 'player' ? 20 : 24;
-    if (cleanName.length < 2 || cleanName.length > maxLen || !/^[a-zA-Z0-9_ .-]+$/.test(cleanName)) {
-      throw new Error(
-        `Username must be 2–${maxLen} characters using letters, numbers, spaces, _, ., or -.`
-      );
-    }
-
-    if (params.role === 'player' && (await this.configStore.isPrivilegedUsernameReserved(cleanName))) {
-      throw new Error('This username is reserved for platform staff.');
+    if (params.role === 'player') {
+      if (cleanName.length < 2 || cleanName.length > 20 || !/^[a-zA-Z0-9_ .-]+$/.test(cleanName)) {
+        throw new Error(
+          'Username must be 2–20 characters using letters, numbers, spaces, _, ., or -.'
+        );
+      }
+      if (await this.configStore.isPrivilegedUsernameReserved(cleanName)) {
+        throw new Error('This username is reserved for platform staff.');
+      }
+    } else if (cleanName.length < 2 || cleanName.length > 64 || /[\u0000-\u001F\u007F]/.test(cleanName)) {
+      throw new Error('Staff username must be 2–64 valid characters.');
     }
 
     const sessionId = crypto.randomUUID();

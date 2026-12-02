@@ -108,6 +108,7 @@ export interface PlatformPublicStatus {
   ownerConfigured: boolean;
   adminConfigured: boolean;
   ownerEnvManaged?: boolean;
+  adminEnvManaged?: boolean;
   maintenanceMode: boolean;
   allowPrivateRooms?: boolean;
   announcementBanner: string;
